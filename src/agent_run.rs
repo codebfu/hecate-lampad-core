@@ -764,6 +764,28 @@ async fn handle_task(
                     };
                     output.into_result_payload(command_id)
                 }
+            } else if command_name.starts_with(crate::host_bridge::ANDROID_COMMAND_PREFIX) {
+                if !ctx.policy.allows_command(&command_name) {
+                    CommandResultPayload {
+                        command_id,
+                        stdout: String::new(),
+                        stderr: "command not allowed by execution policy".into(),
+                        exit_code: Some(1),
+                        truncated: false,
+                    }
+                } else {
+                    crate::commands::android::run_android_command(
+                        &ctx,
+                        client,
+                        agent_id,
+                        keypair,
+                        command_id,
+                        &command_name,
+                        params,
+                    )
+                    .await
+                    .into_result_payload(command_id)
+                }
             } else if command_name.starts_with("proxmox.") {
                 if !ctx.policy.allows_command(&command_name) {
                     CommandResultPayload {

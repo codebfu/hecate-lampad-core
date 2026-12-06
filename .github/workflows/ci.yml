@@ -28,3 +28,28 @@ jobs:
 
       - name: Run tests
         run: cargo test --locked
+
+  android:
+    name: Android cross-compile check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master pin
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked --version 4.1.2
+
+      # hecate-lampad-android embeds this crate; keep it building for Android
+      # (ANDROID_NDK_LATEST_HOME is preinstalled on GitHub-hosted Ubuntu runners).
+      - name: Check for Android targets
+        env:
+          RUSTFLAGS: -D warnings
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
+          cargo ndk -t arm64-v8a -t x86_64 -P 30 check --locked --lib

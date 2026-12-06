@@ -11,6 +11,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 pub mod agent_update;
+pub mod android;
 pub mod helper_install;
 pub mod desktop;
 pub mod proxmox;
@@ -168,6 +169,7 @@ impl DefaultCommandRegistry {
         registry.register(Arc::new(FolderCopyCommand));
         desktop::register_desktop_commands(&mut registry);
         proxmox::register_proxmox_commands(&mut registry);
+        android::register_android_commands(&mut registry);
         registry
     }
 }

@@ -84,6 +84,10 @@ impl AgentCommand for ShellRunCommand {
                 .max(1) as u64,
         );
 
+        if params.elevated && elevation::uses_host_privileged_exec() {
+            return run_host_privileged(&params.argv, &cwd, &params.env, timeout, ctx);
+        }
+
         let exec_argv = if params.elevated {
             elevation::build_elevated_argv(&params.argv)
                 .map_err(|error| CommandError::Execution(error))?
@@ -100,6 +104,74 @@ impl AgentCommand for ShellRunCommand {
             ctx,
         )
     }
+}
+
+/// Run elevated argv through the embedded host (e.g. Shizuku on Android).
+///
+/// The host enforces the timeout; cancellation is not propagated.
+fn run_host_privileged(
+    argv: &[String],
+    cwd: &str,
+    env: &HashMap<String, String>,
+    timeout: Duration,
+    ctx: &CommandContext,
+) -> Result<CommandOutput, CommandError> {
+    let params = serde_json::json!({
+        "argv": argv,
+        "cwd": cwd,
+        "env": env,
+        "timeout_secs": timeout.as_secs(),
+    });
+    let response = crate::host_bridge::call(
+        crate::host_bridge::METHOD_PRIVILEGED_EXEC,
+        &params,
+        &[],
+    )
+    .map_err(|error| CommandError::Execution(error.to_string()))?;
+    host_exec_output(&response.result, ctx.max_output_bytes)
+}
+
+/// Convert a host privileged-exec JSON result into a size-limited output.
+pub(crate) fn host_exec_output(
+    result: &Value,
+    max_output_bytes: u32,
+) -> Result<CommandOutput, CommandError> {
+    let field = |name: &str| {
+        result
+            .get(name)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let exit_code = result
+        .get("exit_code")
+        .and_then(Value::as_i64)
+        .map(|code| code as i32);
+    let (stdout, stdout_trunc) = truncate_utf8(field("stdout"), max_output_bytes as usize);
+    let (stderr, stderr_trunc) = truncate_utf8(field("stderr"), max_output_bytes as usize);
+    Ok(CommandOutput {
+        stdout,
+        stderr,
+        exit_code,
+        truncated: stdout_trunc
+            || stderr_trunc
+            || result
+                .get("truncated")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+    })
+}
+
+fn truncate_utf8(mut text: String, limit: usize) -> (String, bool) {
+    if text.len() <= limit {
+        return (text, false);
+    }
+    let mut end = limit;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    (text, true)
 }
 
 /// Run a process via explicit argv (no shell invocation).

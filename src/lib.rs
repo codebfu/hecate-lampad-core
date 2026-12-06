@@ -18,6 +18,7 @@ pub mod enroll;
 pub mod forget;
 pub mod elevation;
 pub mod host;
+pub mod host_bridge;
 pub mod key_material;
 pub mod paths;
 pub mod package_update;
