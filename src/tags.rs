@@ -7,6 +7,7 @@ use hecate_protocol::machine_tags::{validate_custom_tags, validate_machine_tags,
 use std::env::consts::{ARCH, OS};
 #[cfg(target_os = "linux")]
 use std::path::Path;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use std::process::Command;
 
 /// Collects default namespaced tags from the local machine environment.
@@ -19,6 +20,9 @@ pub fn collect_default_tags() -> Vec<String> {
     tags.extend(detect_virt_tag());
     tags.extend(detect_hypervisor_tag());
     tags.extend(detect_init_tag());
+    if crate::host_bridge::is_installed() {
+        tags.extend(crate::host_bridge::capabilities().tags());
+    }
     dedupe_sort(tags)
 }
 

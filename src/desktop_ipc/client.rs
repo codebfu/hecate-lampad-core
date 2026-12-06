@@ -91,6 +91,10 @@ impl DesktopIpcClient {
         params: Value,
         expect_payload: bool,
     ) -> Result<(IpcResponse, Vec<u8>), DesktopIpcError> {
+        if crate::host_bridge::is_installed() {
+            return call_host_bridge(method, params, expect_payload).await;
+        }
+
         let auth_token = read_ipc_token(&self.socket_path).ok();
         let request = IpcRequest {
             id: new_request_id(),
@@ -146,6 +150,48 @@ impl DesktopIpcClient {
         {
             exchange(&mut stream, &request, &frame, expect_payload, self.request_timeout).await
         }
+    }
+}
+
+/// Serve a helper method in-process through the embedded host bridge.
+async fn call_host_bridge(
+    method: &str,
+    params: Value,
+    expect_payload: bool,
+) -> Result<(IpcResponse, Vec<u8>), DesktopIpcError> {
+    let bridge_method = format!("{}{method}", crate::host_bridge::DESKTOP_METHOD_PREFIX);
+    let response = crate::host_bridge::call_async(&bridge_method, params, Vec::new())
+        .await
+        .map_err(bridge_error_to_ipc)?;
+    if expect_payload
+        && response.payload.is_empty()
+        && matches!(method, "screenshot" | "session.frame")
+    {
+        return Err(DesktopIpcError::InvalidResponse(
+            "expected image payload".into(),
+        ));
+    }
+    Ok((
+        IpcResponse {
+            id: new_request_id(),
+            ok: true,
+            result: response.result,
+            error: None,
+        },
+        response.payload,
+    ))
+}
+
+pub(crate) fn bridge_error_to_ipc(error: crate::host_bridge::BridgeError) -> DesktopIpcError {
+    use crate::host_bridge::BridgeError;
+    match error {
+        BridgeError::Unsupported(message) => {
+            DesktopIpcError::DisplayUnsupported(format!("unsupported on this host: {message}"))
+        }
+        BridgeError::Failed { code, message } => map_remote_error(&super::IpcErrorBody {
+            code,
+            message,
+        }),
     }
 }
 

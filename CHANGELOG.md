@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- In-process host bridge (`host_bridge`) for embedded lampads (Android APK): `desktop.*` helper methods, new `android.*` commands, APK package installs, reboot and privileged exec (root `su` or Shizuku) are routed to the host app; `android:*` capability tags.
+- CI: Android cross-compile check (arm64-v8a, x86_64); refresh `Cargo.lock` for the 1.0.9 package version so `cargo test --locked` passes.
+
 ## 1.0.7 — 2026-09-22
 
 - Re-validate `desktop.app.launch` against the signed task `shell_policy` before forwarding to the desktop helper (defense in depth for the §11 sandbox escape).

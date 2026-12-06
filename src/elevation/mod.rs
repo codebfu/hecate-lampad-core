@@ -12,10 +12,24 @@ use std::process::Stdio;
 pub enum ElevationMethod {
     Sudo,
     WindowsAdmin,
+    /// Embedded Android host with a working `su` binary (rooted device).
+    AndroidSu,
+    /// Embedded Android host executing privileged argv itself (Shizuku).
+    AndroidHost,
     Unsupported,
 }
 
 pub fn elevation_method() -> ElevationMethod {
+    if crate::host_bridge::is_installed() {
+        let caps = crate::host_bridge::capabilities();
+        return if caps.root {
+            ElevationMethod::AndroidSu
+        } else if caps.shizuku {
+            ElevationMethod::AndroidHost
+        } else {
+            ElevationMethod::Unsupported
+        };
+    }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         if resolve_sudo_path().is_some() {
@@ -38,8 +52,16 @@ pub fn elevation_method_name() -> &'static str {
     match elevation_method() {
         ElevationMethod::Sudo => "sudo",
         ElevationMethod::WindowsAdmin => "windows_admin",
+        ElevationMethod::AndroidSu => "su",
+        ElevationMethod::AndroidHost => "android_host",
         ElevationMethod::Unsupported => "none",
     }
+}
+
+/// True when elevated argv must be executed by the embedded host (Shizuku)
+/// instead of spawning a local elevation wrapper.
+pub fn uses_host_privileged_exec() -> bool {
+    matches!(elevation_method(), ElevationMethod::AndroidHost)
 }
 
 pub fn elevation_supported() -> bool {
@@ -55,6 +77,16 @@ pub fn build_elevated_argv(program_argv: &[String]) -> Result<Vec<String>, Strin
     match elevation_method() {
         ElevationMethod::Sudo => build_sudo_argv(program_argv),
         ElevationMethod::WindowsAdmin => build_windows_admin_argv(program_argv),
+        ElevationMethod::AndroidSu => {
+            let su = crate::host_bridge::capabilities()
+                .su_path
+                .filter(|path| !path.trim().is_empty())
+                .unwrap_or_else(|| "su".into());
+            Ok(crate::host_bridge::su_argv(&su, program_argv))
+        }
+        ElevationMethod::AndroidHost => Err(
+            "elevated execution on this host goes through the host bridge (Shizuku)".into(),
+        ),
         ElevationMethod::Unsupported => {
             Err("elevated execution is not supported on this platform".into())
         }
@@ -102,6 +134,7 @@ pub fn elevation_available() -> bool {
     match elevation_method() {
         ElevationMethod::Sudo => probe_sudo(),
         ElevationMethod::WindowsAdmin => is_windows_admin().unwrap_or(false),
+        ElevationMethod::AndroidSu | ElevationMethod::AndroidHost => true,
         ElevationMethod::Unsupported => false,
     }
 }

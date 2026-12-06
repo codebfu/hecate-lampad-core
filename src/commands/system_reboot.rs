@@ -84,6 +84,16 @@ pub fn reboot_argv() -> Result<Vec<String>, String> {
 /// Initiate an elevated OS reboot. On success the process should not submit a
 /// terminal command result — the server completes after offline → online.
 pub fn initiate_system_reboot() -> Result<(), String> {
+    if crate::host_bridge::is_installed() {
+        // Embedded hosts reboot through root, Shizuku or device-owner APIs.
+        return crate::host_bridge::call(
+            crate::host_bridge::METHOD_REBOOT,
+            &serde_json::json!({}),
+            &[],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string());
+    }
     let argv = reboot_argv()?;
     let elevated = elevation::build_elevated_argv(&argv)?;
     let program = &elevated[0];

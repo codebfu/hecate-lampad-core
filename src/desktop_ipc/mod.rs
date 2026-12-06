@@ -7,11 +7,30 @@ pub use hecate_lampad_helper_base::*;
 
 pub mod client;
 
+/// True when desktop commands can be served: either the GUI helper package is
+/// installed, or the agent runs embedded with an in-process host bridge.
+///
+/// Shadows the helper-base glob export so every caller in the core accounts
+/// for embedded hosts.
+pub fn helper_package_installed() -> bool {
+    crate::host_bridge::is_installed() || hecate_lampad_helper_base::helper_package_installed()
+}
+
 /// Build gui/display tags from helper presence and optional live info.
 pub fn collect_gui_tags(info: Option<&DesktopInfoResult>) -> Vec<String> {
     if !helper_package_installed() {
         return Vec::new();
     }
+    let mut tags = gui_tags_from_info(info);
+    if crate::host_bridge::is_installed() {
+        // Embedded hosts gain/lose root or Shizuku at runtime; include them so
+        // the pull loop refreshes machine tags when privileges change.
+        tags.extend(crate::host_bridge::capabilities().tags());
+    }
+    tags
+}
+
+fn gui_tags_from_info(info: Option<&DesktopInfoResult>) -> Vec<String> {
     match info {
         Some(info) => {
             let mut tags = vec!["gui:ready".into()];

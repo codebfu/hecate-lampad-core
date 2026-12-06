@@ -44,7 +44,7 @@ pub(crate) fn map_ipc_error(error: DesktopIpcError) -> CommandError {
     CommandError::Execution(error.to_string())
 }
 
-pub(crate) async fn upload_capture(
+pub async fn upload_capture(
     client: &HttpPullClient,
     agent_id: Uuid,
     keypair: &AgentKeypair,
@@ -97,13 +97,13 @@ pub(crate) async fn upload_capture(
     })
 }
 
-pub(crate) fn sync_stub(name: &str) -> Result<CommandOutput, CommandError> {
+pub fn sync_stub(name: &str) -> Result<CommandOutput, CommandError> {
     Err(CommandError::Execution(format!(
         "{name} requires async execution"
     )))
 }
 
-pub(crate) fn json_ok(result: Value) -> CommandOutput {
+pub fn json_ok(result: Value) -> CommandOutput {
     CommandOutput {
         stdout: result.to_string(),
         stderr: String::new(),

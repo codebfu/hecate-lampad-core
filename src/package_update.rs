@@ -8,6 +8,7 @@
 //! failsafe later starts the service if the installer never brings it back.
 
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -21,6 +22,10 @@ use crate::updater::{
     stage_artifact, staging_path_for, UpdateArtifact, Updater, UpdaterError, SelfUpdateParams,
 };
 
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", target_os = "windows")),
+    allow(dead_code)
+)]
 fn write_private_file(path: &Path, bytes: &[u8], unix_mode: u32) -> Result<(), UpdaterError> {
     #[cfg(not(unix))]
     let _ = unix_mode;
@@ -92,13 +97,16 @@ fn write_private_file(path: &Path, bytes: &[u8], unix_mode: u32) -> Result<(), U
 /// raw binary replacement.
 pub fn uses_installer_packages() -> bool {
     cfg!(any(target_os = "linux", target_os = "windows", target_os = "macos"))
+        || crate::host_bridge::is_installed()
 }
 
 /// Package installs run as root via sudo (Linux/macOS) or a SYSTEM task (Windows).
 /// Fail fast when the service user cannot elevate — otherwise we spawn a detached
 /// installer that silently fails and agent.update reports a false success.
 pub fn require_package_install_elevation() -> Result<(), UpdaterError> {
-    if !uses_installer_packages() {
+    if !uses_installer_packages() || crate::host_bridge::is_installed() {
+        // Embedded hosts install through the platform package installer, which
+        // falls back to an on-device confirmation when it cannot install silently.
         return Ok(());
     }
     if elevation::is_privileged() || elevation::elevation_available() {
@@ -348,6 +356,16 @@ pub fn wait_for_installer_stop(max_wait: Duration) {
 }
 
 fn package_staging_path(params: &SelfUpdateParams) -> PathBuf {
+    if crate::host_bridge::is_installed() {
+        // The host process binary (app_process) is not ours to stage next to;
+        // the embedding app points TMPDIR at its private cache directory.
+        return std::env::temp_dir().join(format!(
+            "{}-{}-{}.apk",
+            default_package_stem(),
+            params.kind,
+            params.target_version
+        ));
+    }
     let base = match &params.install_path {
         Some(path) => staging_path_for(path, &params.kind, &params.target_version),
         None => {
@@ -474,7 +492,26 @@ struct InstallPackage {
     expected_sha256: String,
 }
 
+/// Hand verified packages to the embedded host installer (Android PackageInstaller).
+fn install_via_host_bridge(packages: &[InstallPackage]) -> Result<(), UpdaterError> {
+    for package in packages {
+        crate::host_bridge::call(
+            crate::host_bridge::METHOD_PACKAGE_INSTALL,
+            &serde_json::json!({
+                "path": package.path.display().to_string(),
+                "sha256": package.expected_sha256,
+            }),
+            &[],
+        )
+        .map_err(|error| UpdaterError::Aborted(format!("host package install failed: {error}")))?;
+    }
+    Ok(())
+}
+
 fn spawn_detached_installer(packages: &[InstallPackage]) -> Result<(), UpdaterError> {
+    if crate::host_bridge::is_installed() {
+        return install_via_host_bridge(packages);
+    }
     #[cfg(target_os = "linux")]
     {
         spawn_linux_detached(packages)
