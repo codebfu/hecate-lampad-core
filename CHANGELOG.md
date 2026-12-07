@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `android.pinch` (two-finger zoom in/out) and `android.gesture` (up to 10 simultaneous finger strokes) multi-touch Android commands (high risk).
 - `android.screen.unlock` (high risk; approval decided by Hecate grants, opt-in on the device) and `android.screen.lock` (low risk) Android commands.
 
 - In-process host bridge (`host_bridge`) for embedded lampads (Android APK): `desktop.*` helper methods, new `android.*` commands, APK package installs, reboot and privileged exec (root `su` or Shizuku) are routed to the host app; `android:*` capability tags.
