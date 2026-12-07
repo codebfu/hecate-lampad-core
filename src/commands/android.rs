@@ -123,6 +123,65 @@ fn intent_schema() -> Value {
     })
 }
 
+fn point_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["x", "y"],
+        "properties": {"x": {"type": "number"}, "y": {"type": "number"}},
+        "additionalProperties": false
+    })
+}
+
+fn pinch_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["start_distance", "end_distance"],
+        "properties": {
+            "x": {"type": "number", "description": "Pinch center in screen pixels (default: display center)"},
+            "y": {"type": "number"},
+            "start_distance": {"type": "number", "minimum": 1, "description": "Distance between the two fingers at the start, in pixels"},
+            "end_distance": {"type": "number", "minimum": 1, "description": "Distance at the end: larger than start_distance zooms in, smaller zooms out"},
+            "angle": {"type": "number", "description": "Finger axis in degrees, 0 = horizontal (default 0)"},
+            "duration_ms": {"type": "integer", "minimum": 50, "maximum": 10000, "description": "Default 400"},
+            "display": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": false
+    })
+}
+
+fn gesture_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["strokes"],
+        "properties": {
+            "strokes": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "description": "One stroke per finger, dispatched together (multi-touch)",
+                "items": {
+                    "type": "object",
+                    "required": ["points", "duration_ms"],
+                    "properties": {
+                        "points": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 100,
+                            "description": "Finger path in screen pixels; one point = press without moving",
+                            "items": point_schema()
+                        },
+                        "start_ms": {"type": "integer", "minimum": 0, "maximum": 60000, "description": "Delay before this finger touches down (default 0)"},
+                        "duration_ms": {"type": "integer", "minimum": 1, "maximum": 60000}
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "display": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": false
+    })
+}
+
 /// All Android commands, in manifest order.
 pub const ANDROID_COMMANDS: &[AndroidCommandSpec] = &[
     AndroidCommandSpec {
@@ -159,6 +218,20 @@ pub const ANDROID_COMMANDS: &[AndroidCommandSpec] = &[
         risk_level: "low",
         requires_approval: false,
         schema: empty_schema,
+    },
+    AndroidCommandSpec {
+        name: "android.pinch",
+        description: "Two-finger pinch around a point (zoom in when end_distance > start_distance, zoom out otherwise); needs the accessibility service",
+        risk_level: "high",
+        requires_approval: true,
+        schema: pinch_schema,
+    },
+    AndroidCommandSpec {
+        name: "android.gesture",
+        description: "Multi-touch gesture: up to 10 simultaneous finger strokes (rotate, multi-finger swipe, custom gestures); needs the accessibility service",
+        risk_level: "high",
+        requires_approval: true,
+        schema: gesture_schema,
     },
     AndroidCommandSpec {
         name: "android.ui.dump",
@@ -352,6 +425,21 @@ mod tests {
         let lock = find_android_command("android.screen.lock").expect("lock spec");
         assert_eq!(lock.risk_level, "low");
         assert!(!lock.requires_approval);
+    }
+
+    #[test]
+    fn multitouch_commands_are_high_risk_and_bounded() {
+        let pinch = find_android_command("android.pinch").expect("pinch spec");
+        assert_eq!(pinch.risk_level, "high");
+        let schema = (pinch.schema)();
+        assert_eq!(schema["required"], json!(["start_distance", "end_distance"]));
+
+        let gesture = find_android_command("android.gesture").expect("gesture spec");
+        assert_eq!(gesture.risk_level, "high");
+        let strokes = &(gesture.schema)()["properties"]["strokes"];
+        // Android dispatches at most 10 simultaneous strokes per gesture.
+        assert_eq!(strokes["maxItems"], json!(10));
+        assert_eq!(strokes["items"]["properties"]["points"]["items"]["required"], json!(["x", "y"]));
     }
 
     #[test]
