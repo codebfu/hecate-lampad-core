@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `android.screen.unlock` (high risk, approval required) and `android.screen.lock` (low risk) Android commands.
+- `android.screen.unlock` (high risk; approval decided by Hecate grants, opt-in on the device) and `android.screen.lock` (low risk) Android commands.
 
 - In-process host bridge (`host_bridge`) for embedded lampads (Android APK): `desktop.*` helper methods, new `android.*` commands, APK package installs, reboot and privileged exec (root `su` or Shizuku) are routed to the host app; `android:*` capability tags.
 - CI: Android cross-compile check (arm64-v8a, x86_64); refresh `Cargo.lock` for the 1.0.9 package version so `cargo test --locked` passes.
