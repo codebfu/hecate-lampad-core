@@ -147,6 +147,20 @@ pub const ANDROID_COMMANDS: &[AndroidCommandSpec] = &[
         schema: empty_schema,
     },
     AndroidCommandSpec {
+        name: "android.screen.unlock",
+        description: "Unlock the secure keyguard with the PIN/password stored on the device (opt-in on the device, one attempt, never retried)",
+        risk_level: "high",
+        requires_approval: true,
+        schema: empty_schema,
+    },
+    AndroidCommandSpec {
+        name: "android.screen.lock",
+        description: "Lock the screen immediately",
+        risk_level: "low",
+        requires_approval: false,
+        schema: empty_schema,
+    },
+    AndroidCommandSpec {
         name: "android.ui.dump",
         description: "Dump the accessibility tree of the foreground window (texts, ids, bounds)",
         risk_level: "high",
@@ -327,6 +341,17 @@ mod tests {
         assert_eq!(entries.len(), ANDROID_COMMANDS.len());
         assert_eq!(entries[0]["name"], "android.status");
         assert_eq!(entries[0]["requires_approval"], false);
+    }
+
+    #[test]
+    fn remote_unlock_always_requires_approval() {
+        let unlock = find_android_command("android.screen.unlock").expect("unlock spec");
+        assert_eq!(unlock.risk_level, "high");
+        assert!(unlock.requires_approval);
+        // Locking only reduces exposure, so it may run without approval.
+        let lock = find_android_command("android.screen.lock").expect("lock spec");
+        assert_eq!(lock.risk_level, "low");
+        assert!(!lock.requires_approval);
     }
 
     #[test]
